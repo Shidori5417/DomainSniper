@@ -62,6 +62,7 @@ CREATE TABLE meta (
   value TEXT
 );
 "#,
+    "ALTER TABLE notify_queue ADD COLUMN quarantine_reason TEXT;",
 ];
 
 /// `meta` key holding the local date (`YYYY-MM-DD`) of the last enqueued daily summary.
@@ -343,7 +344,7 @@ impl Db {
     ) -> Result<Vec<QueueRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, channel, payload, attempts FROM notify_queue
-             WHERE next_try <= ?1 AND id > ?2 ORDER BY id LIMIT ?3",
+             WHERE quarantine_reason IS NULL AND next_try <= ?1 AND id > ?2 ORDER BY id LIMIT ?3",
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = stmt.query_map(params![format_time(now), after_id, limit], |row| {
@@ -355,6 +356,15 @@ impl Db {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keep malformed payloads for inspection without retrying them.
+    pub fn quarantine_notification(&self, id: i64, reason: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE notify_queue SET quarantine_reason = ?1 WHERE id = ?2",
+            params![reason, id],
+        )?;
+        Ok(())
     }
 
     /// Removes a delivered row.
@@ -964,6 +974,20 @@ mod tests {
     }
 
     #[test]
+    fn quarantined_row_is_retained_and_no_longer_due() {
+        let tmp = TempDb::new();
+        let db = Db::open(&tmp.0).unwrap();
+        let time = "2026-06-01T12:00:00Z";
+        let bad = queue_one(&db, "discord", time);
+        let good = queue_one(&db, "discord", time);
+        db.quarantine_notification(bad, "invalid JSON").unwrap();
+        let due = db.due_notifications(at(time), 0, 10).unwrap();
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].id, good);
+        assert_eq!(count(&db, "notify_queue"), 2);
+    }
+
+    #[test]
     fn due_notifications_filters_by_time_and_orders_by_id() {
         let tmp = TempDb::new();
         let db = Db::open(&tmp.0).unwrap();
@@ -1025,7 +1049,7 @@ mod tests {
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, MIGRATIONS.len() as i64);
     }
 
     #[test]
