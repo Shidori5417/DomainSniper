@@ -208,17 +208,9 @@ impl Worker {
                 self.notifier.send(&row.channel, &message).await
             }
             Err(err) => {
-                tracing::warn!(
-                    "bildirim #{} okunamadı, sonra tekrar denenecek: {err}",
-                    row.id
-                );
-                self.apply(
-                    row,
-                    Action::Retry {
-                        at: now + backoff(row.attempts, r),
-                        count_attempt: true,
-                    },
-                )?;
+                self.db()?
+                    .quarantine_notification(row.id, &err.to_string())?;
+                tracing::warn!("bildirim #{} karantinaya alındı: {err}", row.id);
                 return Ok(());
             }
         };
