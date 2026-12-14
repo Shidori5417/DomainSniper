@@ -251,6 +251,7 @@ etiket = ["hedef"]
 - DENIC `.de` gibi özel WHOIS sorgu sözdizimi isteyen uzantılar desteklenmez.
 - WHOIS "kayıt yok" ifadeleri registry'ye göre değişir; yanlış sonuç görürsen `whois_bulunamadi_ifadeleri` listesini gerçek çıktıya göre güncelle.
 - Park NS listesi ve satılık ifadeleri başlangıç listeleridir; gerçek domainlerle doğrula. `domaincontrol.com` gibi genel NS'ler bilerek park sayılmaz.
+- HTTP park/satılık yoklaması `http://` ile başlar ve en fazla 5 yönlendirmeyi izler; HTTP→HTTPS yönlendirmesi olmayan yalnızca HTTPS sayfalar yoklanmaz.
 - `Retry-After` başlığının HTTP-date biçimi desteklenmez; yalnızca saniye değeri okunur.
 - pendingDelete düşme tarihi bir **tahmindir** (`pending_delete_gun`); registry'nin gerçek silme anı farklı olabilir.
 - RDAP/WHOIS sunucuları hız sınırlar; `sunucu_istek_per_sn` varsayılanı (1) bilerek düşüktür.

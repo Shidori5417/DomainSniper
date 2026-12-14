@@ -16,7 +16,7 @@
    - Not: `.tr` gibi uzantılar için WHOIS sunucusunu ve formatını hardcode etme. Referral ve config üzerinden çöz, gerçek bir çıktıyla test et.
 4. **Satılık / park tespiti** (sadece kayıtlı domainlerde, ayrıca HTTP isteğinde kısa timeout):
    - NS eşleşmesi (aşağıdaki listede).
-   - HTTP(S) GET (en fazla 5 redirect, max ~200 KB body):
+   - HTTP GET (`http://` ile başlar, en fazla 5 redirect ile HTTPS'e yönlenebilir, max ~200 KB body; HTTP yönlendirmesi olmayan yalnızca HTTPS siteler taranmaz):
      - Son URL bilinen bir market alan adındaysa → satılık.
      - Body'de satılık anahtar kelimeleri varsa → satılık.
 

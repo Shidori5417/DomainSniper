@@ -72,6 +72,12 @@ fn fold(text: &str) -> String {
     out
 }
 
+/// Appends bytes from `chunk` into `body` without ever exceeding `limit`.
+fn append_bounded(body: &mut Vec<u8>, chunk: &[u8], limit: usize) {
+    let room = limit.saturating_sub(body.len());
+    body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+}
+
 /// Returns the first phrase (as configured) contained in `body`, ignoring case and Turkish i forms.
 pub fn body_has_sale_phrase<'a>(body: &str, phrases: &'a [String]) -> Option<&'a str> {
     let body = fold(body);
@@ -132,12 +138,11 @@ impl Parking {
         let mut body = Vec::new();
         while body.len() < MAX_BODY_BYTES {
             match response.chunk().await {
-                Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+                Ok(Some(chunk)) => append_bounded(&mut body, &chunk, MAX_BODY_BYTES),
                 Ok(None) => break,
                 Err(_) => return None,
             }
         }
-        body.truncate(MAX_BODY_BYTES);
         let text = String::from_utf8_lossy(&body);
         body_has_sale_phrase(&text, &self.for_sale_phrases).map(|phrase| ParkingEvidence {
             reason: format!("sayfada \"{phrase}\" ifadesi"),
@@ -241,5 +246,16 @@ mod tests {
         );
         assert_eq!(body_has_sale_phrase("on sale now", &phrases), None);
         assert_eq!(body_has_sale_phrase("anything", &list(&[""])), None);
+    }
+
+    #[test]
+    fn append_bounded_caps_at_limit() {
+        let mut body = Vec::new();
+        append_bounded(&mut body, b"hello ", 10);
+        assert_eq!(body, b"hello ");
+        append_bounded(&mut body, b"world-overflow", 10);
+        assert_eq!(body, b"hello worl");
+        append_bounded(&mut body, b"ignored", 10);
+        assert_eq!(body, b"hello worl");
     }
 }
