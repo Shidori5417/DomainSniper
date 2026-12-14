@@ -395,6 +395,11 @@ fn decide_registered(
             detail: detail.clone(),
         });
     }
+    if prev.state == State::Bosta && state != prev.state {
+        d.events.push(Event::Retaken {
+            registrar: reg.registrar.clone(),
+        });
+    }
     let entering_pending_delete =
         state == State::PendingDelete && d.pending_delete_since == Some(now);
     if entering_pending_delete {
@@ -402,18 +407,12 @@ fn decide_registered(
         d.events.push(Event::PendingDelete {
             estimated_drop: drop,
         });
-    } else if state != prev.state {
-        if prev.state == State::Bosta {
-            d.events.push(Event::Retaken {
-                registrar: reg.registrar.clone(),
-            });
-        } else if prev.state != State::Bilinmiyor {
-            d.events.push(Event::StateChanged {
-                from: prev.state,
-                to: state,
-                detail,
-            });
-        }
+    } else if state != prev.state && prev.state != State::Bosta && prev.state != State::Bilinmiyor {
+        d.events.push(Event::StateChanged {
+            from: prev.state,
+            to: state,
+            detail,
+        });
     }
 
     // A domain coming back from Bosta is a fresh registration, not a renewal.
@@ -765,6 +764,32 @@ mod tests {
             }]
         );
         assert_eq!(d.history.unwrap().from, State::Bosta);
+    }
+
+    #[test]
+    fn free_to_pending_delete_emits_retaken_and_pending_delete() {
+        let mut p = prev(State::Bosta);
+        p.notified_thresholds = vec![30, 7];
+        let d = run(
+            &p,
+            &registered(reg(&["pending delete"], Some(days(-40))), None),
+        );
+        assert_eq!(d.state, State::PendingDelete);
+        assert_eq!(d.pending_delete_since, Some(now()));
+        assert!(d.notified_thresholds.is_empty());
+        assert_eq!(
+            d.events,
+            [
+                Event::Retaken {
+                    registrar: Some("Reg Inc".into())
+                },
+                Event::PendingDelete {
+                    estimated_drop: days(5)
+                },
+            ]
+        );
+        let h = d.history.unwrap();
+        assert_eq!((h.from, h.to), (State::Bosta, State::PendingDelete));
     }
 
     #[test]
